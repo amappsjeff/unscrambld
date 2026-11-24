@@ -97,7 +97,7 @@ dialog li{margin-bottom:4px}
 .sub{color:var(--muted);margin:6px 0 0;font-size:15px}
 .slots,.pool{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .slot{width:var(--s);height:var(--s);border-radius:10px;background:var(--slot);display:grid;place-items:center;font-size:calc(var(--s)*.5);font-weight:800;cursor:pointer;border:0;color:var(--ink);padding:0;font-family:inherit}
-.slot.hint{color:var(--muted);opacity:.7}
+.slot.hint{color:var(--ink);box-shadow:inset 0 0 0 2px var(--accent);cursor:default}
 .slot.ok{background:var(--good);color:var(--on-accent)}
 .slot.no{background:var(--bad);color:#fff}
 .tile{width:var(--s);height:var(--s);border-radius:10px;background:var(--tile);color:var(--tile-ink);font:800 calc(var(--s)*.5) "Bricolage Grotesque",system-ui,sans-serif;border:0;box-shadow:0 5px 0 var(--tile-edge);cursor:pointer;transition:transform .08s,box-shadow .08s;padding:0}
@@ -354,6 +354,8 @@ dialog p{line-height:1.5;margin:0 0 12px}
   var answer = [], busy = false, flash = null, celebrate = false;
   var state = load("unscr:day:" + day, {status: "playing", tries: 0, hints: 0, log: []});
   var stats = load("unscr:stats", {played: 0, wins: 0, streak: 0, best: 0, last: -1});
+  function need(){ return n - (state.hintPos != null ? 1 : 0); }
+  function lockedId(){ if(state.hintPos == null) return -1; var ids = tiles.filter(function(x){ return x.ch === word[state.hintPos]; }).map(function(x){ return x.id; }); return Math.min.apply(null, ids); }
   var size = Math.max(36, Math.min(56, Math.floor((Math.min(window.innerWidth, 560) - 32 - (n - 1) * 8) / n)));
   document.documentElement.style.setProperty("--s", size + "px");
 
@@ -364,20 +366,24 @@ dialog p{line-height:1.5;margin:0 0 12px}
   function render(){
     var over = state.status !== "playing";
     var s = $("slots"); s.innerHTML = "";
+    var hp = state.hintPos != null ? state.hintPos : -1, ai = 0;
     for(var i = 0; i < n; i++){
       var b = document.createElement("button");
       b.className = "slot"; b.type = "button";
-      var t = tiles.filter(function(x){ return x.id === answer[i]; })[0];
       if(over){ b.textContent = word[i]; b.className += state.status === "won" ? " ok" : " no"; b.disabled = true; if(celebrate && state.status === "won"){ b.className += " hop"; b.style.animationDelay = (i * 60) + "ms"; } }
-      else if(t){ b.textContent = t.ch; b.setAttribute("aria-label", "Remove " + t.ch); b.onclick = (function(k){ return function(){ answer.splice(k, 1); render(); }; })(i); if(flash === "bad") b.className += " no"; }
-      else if(state.hintPos === i){ b.textContent = word[i]; b.className += " hint"; }
-      b.setAttribute("tabindex", over ? "-1" : "0");
+      else if(i === hp){ b.textContent = word[i]; b.className += " hint"; b.setAttribute("aria-label", "Hint letter " + word[i]); }
+      else {
+        var t = tiles.filter(function(x){ return x.id === answer[ai]; })[0];
+        if(t){ b.textContent = t.ch; b.setAttribute("aria-label", "Remove " + t.ch); b.onclick = (function(k){ return function(){ answer.splice(k, 1); render(); }; })(ai); if(flash === "bad") b.className += " no"; }
+        ai++;
+      }
+      b.setAttribute("tabindex", over || i === hp ? "-1" : "0");
       s.appendChild(b);
     }
     var p = $("pool"); p.innerHTML = "";
     tiles.forEach(function(t){
       var b = document.createElement("button");
-      b.className = "tile" + (answer.indexOf(t.id) > -1 || over ? " used" : ""); b.type = "button"; b.textContent = t.ch;
+      b.className = "tile" + (answer.indexOf(t.id) > -1 || over || t.id === lockedId() ? " used" : ""); b.type = "button"; b.textContent = t.ch;
       b.onclick = function(){ add(t.id); };
       p.appendChild(b);
     });
@@ -385,10 +391,10 @@ dialog p{line-height:1.5;margin:0 0 12px}
     for(var k = 0; k < MAX_TRIES; k++){ var d = document.createElement("span"); d.className = "dot" + (k < state.tries ? " gone" : ""); l.appendChild(d); }
     $("controls").style.display = over ? "none" : "flex";
     $("hint").disabled = state.hints > 0;
-    $("submit").disabled = answer.length !== n;
+    $("submit").disabled = answer.length !== need();
     if(over) showResult();
   }
-  function add(id){ if(state.status !== "playing" || answer.length >= n || answer.indexOf(id) > -1) return; answer.push(id); $("msg").textContent = ""; render(); }
+  function add(id){ if(state.status !== "playing" || answer.length >= need() || answer.indexOf(id) > -1 || id === lockedId()) return; answer.push(id); $("msg").textContent = ""; render(); }
 
   function off(g){ var c = 0; for(var i = 0; i < n; i++) if(g[i] !== word[i]) c++; return c; }
   function finish(won){
@@ -400,8 +406,10 @@ dialog p{line-height:1.5;margin:0 0 12px}
     save("unscr:stats", stats);
   }
   function submit(){
-    if(answer.length !== n || state.status !== "playing" || busy) return;
-    var guess = answer.map(function(id){ return tiles.filter(function(x){ return x.id === id; })[0].ch; }).join("");
+    if(answer.length !== need() || state.status !== "playing" || busy) return;
+    var letters = answer.map(function(id){ return tiles.filter(function(x){ return x.id === id; })[0].ch; });
+    if(state.hintPos != null) letters.splice(state.hintPos, 0, word[state.hintPos]);
+    var guess = letters.join("");
     if(guess === word){ state.log.push("🟩"); celebrate = true; finish(true); $("msg").textContent = ""; }
     else {
       state.tries++; state.log.push("🟥");
@@ -447,7 +455,7 @@ dialog p{line-height:1.5;margin:0 0 12px}
   function useHint(kind){
     if(state.hints) return;
     state.hints = 1;
-    state.hintPos = Math.floor(Math.random() * n);
+    state.hintPos = Math.floor(Math.random() * n); answer = [];
     save("unscr:day:" + day, state);
     showHint(); render();
   }
@@ -456,7 +464,7 @@ dialog p{line-height:1.5;margin:0 0 12px}
   $("submit").onclick = submit;
   $("share").onclick = function(){
     var att = state.log.length;
-    var txt = "Unscrambld #" + (day + 1) + "\n" + (state.status === "won" ? "Solved in " : "Missed after ") + att + " attempt" + (att === 1 ? "" : "s") + (state.hints ? " (with a hint😉)" : "") + " " + state.log.join("") + (state.hints ? " 💡" : "") + (archived ? "\n📚 Archive game" : "\n🔥 Current streak: " + stats.streak) + (state.status === "won" ? "\nGet it in " + (att === 1 ? "1 try" : att + " tries or fewer") + "? If not, sucks to suck" : "");
+    var txt = "Unscrambld #" + (day + 1) + "\n" + (state.status === "won" ? "Solved in " : "Missed after ") + att + " attempt" + (att === 1 ? "" : "s") + (state.hints ? " (with a hint😉)" : "") + " " + state.log.join("") + (state.hints ? " 💡" : "") + (archived ? "\n📚 Archive game" : "\n🔥 Current streak: " + stats.streak) + (state.status === "won" ? "\nGet it in " + (att === 1 ? "1 try" : att + " tries or fewer") + "? If not, I guess I'm smarter than you 😏" : "");
     var done = function(){ $("share").textContent = "Copied"; setTimeout(function(){ $("share").textContent = "Share result"; }, 1800); };
     try { navigator.clipboard.writeText(txt).then(done, function(){ prompt("Copy your result:", txt); }); } catch(e){ prompt("Copy your result:", txt); }
   };
@@ -466,7 +474,7 @@ dialog p{line-height:1.5;margin:0 0 12px}
     else if(e.key === "Enter"){ if(document.activeElement && document.activeElement.tagName === "BUTTON" && document.activeElement.id !== "submit") return; submit(); }
     else if(/^[a-zA-Z]$/.test(e.key)){
       var c = e.key.toUpperCase();
-      var t = tiles.filter(function(x){ return x.ch === c && answer.indexOf(x.id) === -1; })[0];
+      var t = tiles.filter(function(x){ return x.ch === c && answer.indexOf(x.id) === -1 && x.id !== lockedId(); })[0];
       if(t) add(t.id);
     }
   });
