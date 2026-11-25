@@ -234,7 +234,7 @@ dialog p{line-height:1.5;margin:0 0 12px}
   <ul>
     <li>Tap letters or type on your keyboard to build the word</li>
     <li>You get 3 checks. If you’re close, you’ll see “Almost there!”</li>
-    <li>You get one hint: a random letter. It shows in your share result</li>
+    <li>You get one hint: a random letter. Down to your last check? You get one free. It shows in your share result</li>
   </ul>
   <p><strong>More ways to play</strong></p>
   <ul>
@@ -415,7 +415,11 @@ dialog p{line-height:1.5;margin:0 0 12px}
       state.tries++; state.log.push("🟥");
       var el = $("slots"); el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
       if(state.tries >= MAX_TRIES){ answer = []; finish(false); }
-      else { busy = true; flash = "bad"; setTimeout(function(){ busy = false; flash = null; answer = []; render(); }, 450); }
+      else { busy = true; flash = "bad"; setTimeout(function(){
+        busy = false; flash = null; answer = [];
+        if(state.tries === MAX_TRIES - 1 && !state.hints){ autoHint(); $("msg").textContent += " Here’s a free letter to help."; }
+        render();
+      }, 450); }
       if(state.tries < MAX_TRIES) $("msg").textContent = (off(guess) <= 2 ? "Almost there! Just two letters are swapped. " : "Not quite. ") + (MAX_TRIES - state.tries) + " check" + (MAX_TRIES - state.tries === 1 ? "" : "s") + " left.";
     }
     save("unscr:day:" + day, state);
@@ -458,6 +462,12 @@ dialog p{line-height:1.5;margin:0 0 12px}
     state.hintPos = Math.floor(Math.random() * n); answer = [];
     save("unscr:day:" + day, state);
     showHint(); render();
+  }
+  function autoHint(){
+    state.hints = 1; state.auto = 1;
+    state.hintPos = Math.floor(Math.random() * n);
+    save("unscr:day:" + day, state);
+    showHint();
   }
   $("hint").onclick = function(){ useHint("letter"); };
   showHint();
